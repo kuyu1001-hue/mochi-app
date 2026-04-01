@@ -1,0 +1,438 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mochi 🍡 — Daily Knowledge</title>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet" />
+  <!-- Puter.js: free AI access, no API key needed -->
+  <script src="https://js.puter.com/v2/"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --cream: #FAF9F6; --ink: #1a1a1a; --ink2: #555; --ink3: #999;
+      --accent: #E06B8B; --accent-light: #FDF0F4; --border: #EDE9E2;
+      --card-bg: #FFFFFF; --success: #1A7A4A; --success-bg: #EAF5EE;
+      --wrong: #C0392B; --wrong-bg: #FDEDEC;
+      --tag-science: #EEF2FF; --tag-science-t: #2D5BE3;
+      --tag-art: #FFF5E6; --tag-art-t: #A05C00;
+      --tag-philo: #F0EBFF; --tag-philo-t: #6B3FA0;
+      --tag-lang: #E6FAF4; --tag-lang-t: #0F6E56;
+    }
+    body { font-family: 'DM Sans', sans-serif; background: var(--cream); color: var(--ink); min-height: 100vh; }
+    .app { max-width: 480px; margin: 0 auto; padding: 0 0 80px; }
+
+    /* Header */
+    .header { padding: 28px 20px 12px; display: flex; justify-content: space-between; align-items: flex-end; }
+    .logo { font-family: 'DM Serif Display', serif; font-size: 28px; display: flex; align-items: center; gap: 8px; }
+    .logo span { color: var(--accent); font-style: italic; }
+    .date-label { font-size: 12px; color: var(--ink3); font-weight: 300; letter-spacing: 0.5px; text-transform: uppercase; }
+
+    /* Streak */
+    .streak-bar { margin: 0 20px 20px; background: var(--accent-light); border-radius: 12px; padding: 10px 14px; display: flex; align-items: center; gap: 8px; border: 1px solid #F5D0DB; }
+    .streak-text { font-size: 13px; color: var(--accent); font-weight: 500; }
+    .streak-dots { margin-left: auto; display: flex; gap: 4px; }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--border); }
+    .dot.done { background: var(--accent); }
+
+    /* Tabs */
+    .tabs { display: flex; margin: 0 20px 20px; border-bottom: 1.5px solid var(--border); }
+    .tab { font-size: 13px; font-weight: 500; color: var(--ink3); padding: 8px 14px 10px; cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1.5px; transition: all 0.2s; }
+    .tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+
+    /* Screens */
+    .screen { display: none; padding: 0 20px; }
+    .screen.active { display: block; }
+
+    /* Category pills */
+    .categories { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 18px; }
+    .cat-pill { font-size: 12px; font-weight: 500; padding: 5px 12px; border-radius: 20px; cursor: pointer; border: 1px solid transparent; transition: all 0.15s; }
+    .cat-pill[data-cat="Science"]    { background: var(--tag-science); color: var(--tag-science-t); }
+    .cat-pill[data-cat="Art"]        { background: var(--tag-art);     color: var(--tag-art-t); }
+    .cat-pill[data-cat="Philosophy"] { background: var(--tag-philo);   color: var(--tag-philo-t); }
+    .cat-pill[data-cat="Language"]   { background: var(--tag-lang);    color: var(--tag-lang-t); }
+    .cat-pill.selected { outline: 2px solid currentColor; }
+
+    /* Cards */
+    .knowledge-card { background: var(--card-bg); border: 1px solid var(--border); border-radius: 18px; padding: 22px 20px 18px; margin-bottom: 14px; }
+    .card-tag { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 500; padding: 3px 9px; border-radius: 20px; margin-bottom: 12px; }
+    .card-tag[data-cat="Science"]    { background: var(--tag-science); color: var(--tag-science-t); }
+    .card-tag[data-cat="Art"]        { background: var(--tag-art);     color: var(--tag-art-t); }
+    .card-tag[data-cat="Philosophy"] { background: var(--tag-philo);   color: var(--tag-philo-t); }
+    .card-tag[data-cat="Language"]   { background: var(--tag-lang);    color: var(--tag-lang-t); }
+    .card-title    { font-family: 'DM Serif Display', serif; font-size: 20px; line-height: 1.3; margin-bottom: 4px; }
+    .card-title-zh { font-size: 13px; color: var(--ink3); margin-bottom: 12px; font-weight: 300; }
+    .card-body     { font-size: 14px; line-height: 1.7; color: var(--ink2); }
+    .card-body-zh  { font-size: 13px; line-height: 1.7; color: var(--ink3); margin-top: 8px; border-top: 1px solid var(--border); padding-top: 8px; }
+    .card-footer   { display: flex; align-items: center; justify-content: space-between; margin-top: 14px; }
+    .read-more-btn  { font-size: 12px; color: var(--accent); font-weight: 500; cursor: pointer; background: none; border: none; padding: 0; font-family: 'DM Sans', sans-serif; }
+    .card-read-time { font-size: 11px; color: var(--ink3); }
+
+    /* Buttons */
+    .gen-btn { width: 100%; padding: 14px; background: var(--accent); color: #fff; border: none; border-radius: 14px; font-family: 'DM Sans', sans-serif; font-size: 15px; font-weight: 500; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px; margin-bottom: 20px; transition: opacity 0.2s; }
+    .gen-btn:disabled { opacity: 0.6; cursor: not-allowed; }
+    .spinner { width: 16px; height: 16px; border: 2px solid rgba(255,255,255,0.4); border-top-color: #fff; border-radius: 50%; animation: spin 0.7s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* Article overlay */
+    .article-view { display: none; position: fixed; inset: 0; background: var(--cream); z-index: 100; overflow-y: auto; }
+    .article-view.open { display: block; }
+    .article-header  { padding: 20px 20px 0; }
+    .back-btn        { font-size: 13px; color: var(--accent); cursor: pointer; background: none; border: none; font-family: 'DM Sans', sans-serif; font-weight: 500; }
+    .article-content { padding: 20px; }
+    .article-title    { font-family: 'DM Serif Display', serif; font-size: 26px; line-height: 1.25; margin-bottom: 6px; }
+    .article-title-zh { font-size: 15px; color: var(--ink3); margin-bottom: 20px; }
+    .article-body     { font-size: 15px; line-height: 1.8; color: var(--ink2); }
+    .article-body-zh  { font-size: 14px; line-height: 1.8; color: var(--ink3); margin-top: 16px; border-top: 1px solid var(--border); padding-top: 16px; }
+
+    /* Loading */
+    .loading { text-align: center; padding: 50px 20px; color: var(--ink3); font-size: 14px; }
+    .big-spin { width: 32px; height: 32px; border: 2px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.7s linear infinite; margin: 0 auto 12px; }
+
+    /* Quiz */
+    .quiz-card     { background: var(--card-bg); border: 1px solid var(--border); border-radius: 18px; padding: 22px 20px; margin-bottom: 14px; }
+    .quiz-q        { font-family: 'DM Serif Display', serif; font-size: 18px; line-height: 1.4; margin-bottom: 4px; }
+    .quiz-q-zh     { font-size: 13px; color: var(--ink3); margin-bottom: 16px; }
+    .quiz-options  { display: flex; flex-direction: column; gap: 8px; }
+    .quiz-opt      { padding: 11px 14px; border: 1px solid var(--border); border-radius: 10px; font-size: 14px; cursor: pointer; background: var(--card-bg); color: var(--ink); text-align: left; font-family: 'DM Sans', sans-serif; transition: all 0.15s; }
+    .quiz-opt:hover:not(:disabled) { border-color: var(--accent); background: var(--accent-light); }
+    .quiz-opt.correct { background: var(--success-bg); border-color: var(--success); color: var(--success); }
+    .quiz-opt.wrong   { background: var(--wrong-bg);   border-color: var(--wrong);   color: var(--wrong); }
+    .quiz-explain     { margin-top: 12px; font-size: 13px; color: var(--ink2); line-height: 1.6; padding: 10px 12px; background: var(--cream); border-radius: 8px; display: none; }
+    .quiz-explain.show { display: block; }
+    .quiz-explain-zh  { font-size: 12px; color: var(--ink3); margin-top: 6px; }
+
+    /* Explore */
+    .explore-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 20px; }
+    .explore-card { background: var(--card-bg); border: 1px solid var(--border); border-radius: 16px; padding: 16px 14px; cursor: pointer; transition: all 0.15s; }
+    .explore-card:hover { border-color: var(--accent); }
+    .explore-icon     { font-size: 22px; margin-bottom: 8px; }
+    .explore-label    { font-size: 13px; font-weight: 500; color: var(--ink); }
+    .explore-label-zh { font-size: 11px; color: var(--ink3); margin-top: 2px; }
+    .explore-result   { display: none; }
+    .explore-result.show { display: block; }
+
+    /* Misc */
+    .section-title { font-size: 11px; font-weight: 500; color: var(--ink3); text-transform: uppercase; letter-spacing: 0.8px; margin-bottom: 12px; }
+    .empty-state { text-align: center; padding: 40px 20px; }
+    .empty-mochi { font-size: 48px; margin-bottom: 12px; }
+    .empty-title { font-family: 'DM Serif Display', serif; font-size: 18px; color: var(--ink); margin-bottom: 6px; }
+    .empty-sub   { font-size: 13px; color: var(--ink3); line-height: 1.6; }
+
+    /* Free badge */
+    .free-badge { display: inline-flex; align-items: center; gap: 4px; font-size: 10px; font-weight: 500; background: #EAF5EE; color: #1A7A4A; border-radius: 20px; padding: 2px 8px; margin-left: 8px; vertical-align: middle; }
+  </style>
+</head>
+<body>
+<div class="app">
+  <div class="header">
+    <div class="logo">
+      🍡 <span>mochi</span>
+      <span class="free-badge">✓ 100% free</span>
+    </div>
+    <div class="date-label" id="today-date"></div>
+  </div>
+
+  <div class="streak-bar">
+    <span style="font-size:16px">🔥</span>
+    <span class="streak-text" id="streak-text">Loading streak...</span>
+    <div class="streak-dots" id="streak-dots"></div>
+  </div>
+
+  <div class="tabs">
+    <div class="tab active" onclick="switchTab('daily')">Daily / 每日</div>
+    <div class="tab" onclick="switchTab('quiz')">Quiz / 測驗</div>
+    <div class="tab" onclick="switchTab('explore')">Explore / 探索</div>
+  </div>
+
+  <!-- DAILY -->
+  <div class="screen active" id="screen-daily">
+    <div class="categories">
+      <div class="cat-pill selected" data-cat="Science"    onclick="toggleCat(this)">🔬 Science</div>
+      <div class="cat-pill selected" data-cat="Art"        onclick="toggleCat(this)">🎨 Art & History</div>
+      <div class="cat-pill selected" data-cat="Philosophy" onclick="toggleCat(this)">💭 Philosophy</div>
+      <div class="cat-pill selected" data-cat="Language"   onclick="toggleCat(this)">🌐 Language</div>
+    </div>
+    <button class="gen-btn" id="gen-btn" onclick="generateCards()">🍡 Generate Today's Mochi</button>
+    <div id="cards-container">
+      <div class="empty-state">
+        <div class="empty-mochi">🍡</div>
+        <div class="empty-title">Your daily mochi awaits</div>
+        <div class="empty-sub">Hit the button above to get<br>fresh bite-sized knowledge</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- QUIZ -->
+  <div class="screen" id="screen-quiz">
+    <button class="gen-btn" id="quiz-gen-btn" onclick="generateQuiz()">🍡 Generate Quiz</button>
+    <div id="quiz-container">
+      <div class="empty-state">
+        <div class="empty-mochi">🧠</div>
+        <div class="empty-title">Test your knowledge</div>
+        <div class="empty-sub">AI-generated questions across<br>science, art, philosophy & more</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- EXPLORE -->
+  <div class="screen" id="screen-explore">
+    <p class="section-title">Explore by country or era</p>
+    <div class="explore-grid">
+      <div class="explore-card" onclick="exploreBy('China','🇨🇳')">
+        <div class="explore-icon">🇨🇳</div>
+        <div class="explore-label">China</div>
+        <div class="explore-label-zh">中國歷史</div>
+      </div>
+      <div class="explore-card" onclick="exploreBy('Japan','🇯🇵')">
+        <div class="explore-icon">🇯🇵</div>
+        <div class="explore-label">Japan</div>
+        <div class="explore-label-zh">日本文化</div>
+      </div>
+      <div class="explore-card" onclick="exploreBy('Ancient Greece','🏛️')">
+        <div class="explore-icon">🏛️</div>
+        <div class="explore-label">Ancient Greece</div>
+        <div class="explore-label-zh">古希臘</div>
+      </div>
+      <div class="explore-card" onclick="exploreBy('Renaissance Italy','🎭')">
+        <div class="explore-icon">🎭</div>
+        <div class="explore-label">Renaissance Italy</div>
+        <div class="explore-label-zh">文藝復興</div>
+      </div>
+      <div class="explore-card" onclick="exploreBy('Industrial Revolution','⚙️')">
+        <div class="explore-icon">⚙️</div>
+        <div class="explore-label">Industrial Era</div>
+        <div class="explore-label-zh">工業革命</div>
+      </div>
+      <div class="explore-card" onclick="exploreBy('Modern Science','🚀')">
+        <div class="explore-icon">🚀</div>
+        <div class="explore-label">Modern Science</div>
+        <div class="explore-label-zh">現代科學</div>
+      </div>
+      <div class="explore-card" onclick="exploreBy('Taiwan','🇹🇼')">
+        <div class="explore-icon">🇹🇼</div>
+        <div class="explore-label">Taiwan</div>
+        <div class="explore-label-zh">台灣歷史</div>
+      </div>
+      <div class="explore-card" onclick="exploreBy('Ancient Egypt','🏺')">
+        <div class="explore-icon">🏺</div>
+        <div class="explore-label">Ancient Egypt</div>
+        <div class="explore-label-zh">古埃及</div>
+      </div>
+    </div>
+    <div class="explore-result" id="explore-result"></div>
+  </div>
+</div>
+
+<!-- Article overlay -->
+<div class="article-view" id="article-view">
+  <div class="article-header">
+    <button class="back-btn" onclick="closeArticle()">← Back</button>
+  </div>
+  <div class="article-content" id="article-content"></div>
+</div>
+
+<script>
+  // ─── Uses Puter.js — 100% free, no API key needed ─────────────────────────
+  // Puter.js provides free access to Gemini 3 Flash with no token limits.
+  // Users sign in once with a free Puter account (like Google sign-in).
+  // Docs: https://developer.puter.com/tutorials/free-gemini-api/
+  const AI_MODEL = 'gemini-2.5-flash';
+
+  async function callAI(prompt) {
+    // puter.ai.chat is provided globally by the Puter.js script tag above
+    const response = await puter.ai.chat(prompt, { model: AI_MODEL });
+    // Extract text from response
+    const raw = (typeof response === 'string') ? response
+      : (response?.message?.content?.[0]?.text ?? response?.toString() ?? '');
+    return raw.replace(/```json|```/g, '').trim();
+  }
+
+  // ─── Date & Streak ────────────────────────────────────────────────────────
+  const d = new Date();
+  document.getElementById('today-date').textContent =
+    d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+
+  function loadStreak() {
+    const today = d.toDateString();
+    let data = JSON.parse(localStorage.getItem('mochi_streak') || '{"count":0,"lastDate":null}');
+    if (data.lastDate !== today) {
+      const yesterday = new Date(d); yesterday.setDate(d.getDate() - 1);
+      data.count = (data.lastDate === yesterday.toDateString()) ? data.count + 1 : 1;
+      data.lastDate = today;
+      localStorage.setItem('mochi_streak', JSON.stringify(data));
+    }
+    document.getElementById('streak-text').textContent = `${data.count}-day streak · Keep going!`;
+    const filled = Math.min(data.count, 7);
+    document.getElementById('streak-dots').innerHTML =
+      Array.from({ length: 7 }, (_, i) => `<div class="dot ${i < filled ? 'done' : ''}"></div>`).join('');
+  }
+  loadStreak();
+
+  // ─── Tabs ─────────────────────────────────────────────────────────────────
+  function switchTab(t) {
+    document.querySelectorAll('.tab').forEach((el, i) =>
+      el.classList.toggle('active', ['daily', 'quiz', 'explore'][i] === t));
+    document.querySelectorAll('.screen').forEach(el => el.classList.remove('active'));
+    document.getElementById('screen-' + t).classList.add('active');
+  }
+
+  // ─── Category filter ──────────────────────────────────────────────────────
+  let selectedCats = ['Science', 'Art', 'Philosophy', 'Language'];
+  function toggleCat(el) {
+    const c = el.dataset.cat;
+    if (selectedCats.includes(c)) {
+      if (selectedCats.length > 1) { selectedCats = selectedCats.filter(x => x !== c); el.classList.remove('selected'); }
+    } else { selectedCats.push(c); el.classList.add('selected'); }
+  }
+
+  // ─── Helpers ──────────────────────────────────────────────────────────────
+  function catIcon(c) { return { Science: '🔬', Art: '🎨', Philosophy: '💭', Language: '🌐' }[c] || '📖'; }
+  function esc(s) { return (s || '').replace(/'/g, "&#39;").replace(/"/g, '&quot;'); }
+  function showLoading(id, msg) {
+    document.getElementById(id).innerHTML =
+      `<div class="loading"><div class="big-spin"></div>${msg}</div>`;
+  }
+
+  // ─── Daily cards ──────────────────────────────────────────────────────────
+  async function generateCards() {
+    const btn = document.getElementById('gen-btn');
+    btn.disabled = true; btn.innerHTML = '<div class="spinner"></div> Making mochi...';
+    showLoading('cards-container', 'Preparing fresh knowledge bites...');
+    try {
+      const text = await callAI(
+        `Generate 3 fascinating knowledge cards for daily learning. Pick categories from: ${selectedCats.join(', ')}.
+Return ONLY a raw JSON array, no markdown, no explanation:
+[{ "category": "Science|Art|Philosophy|Language", "title_en": "catchy surprising title", "title_zh": "中文標題", "summary_en": "2-3 sentence interesting fact or insight", "summary_zh": "2-3句有趣的中文摘要", "read_time": "1 min" }]`);
+      renderCards(JSON.parse(text));
+    } catch (e) {
+      document.getElementById('cards-container').innerHTML =
+        '<p style="color:#999;font-size:13px;text-align:center;padding:20px">Oops! Try again 🍡</p>';
+    }
+    btn.disabled = false; btn.innerHTML = '🍡 Regenerate';
+  }
+
+  function renderCards(cards) {
+    const c = document.getElementById('cards-container');
+    c.innerHTML = '';
+    cards.forEach(card => {
+      const div = document.createElement('div');
+      div.className = 'knowledge-card';
+      div.innerHTML = `
+        <div class="card-tag" data-cat="${card.category}">${catIcon(card.category)} ${card.category}</div>
+        <div class="card-title">${card.title_en}</div>
+        <div class="card-title-zh">${card.title_zh}</div>
+        <div class="card-body">${card.summary_en}</div>
+        <div class="card-body-zh">${card.summary_zh}</div>
+        <div class="card-footer">
+          <button class="read-more-btn" onclick='openArticle(${JSON.stringify(card)})'>Read more →</button>
+          <span class="card-read-time">${card.read_time}</span>
+        </div>`;
+      c.appendChild(div);
+    });
+  }
+
+  // ─── Article ──────────────────────────────────────────────────────────────
+  async function openArticle(card) {
+    const view = document.getElementById('article-view');
+    const content = document.getElementById('article-content');
+    view.classList.add('open');
+    content.innerHTML = '<div class="loading"><div class="big-spin"></div>Writing full article...</div>';
+    try {
+      const text = await callAI(
+        `Write a compelling mini-article (250-300 words) about: "${card.title_en}".
+Return ONLY raw JSON, no markdown: { "body_en": "article text using \\n for paragraphs", "body_zh": "全文中文翻譯，使用\\n分段" }`);
+      const art = JSON.parse(text);
+      content.innerHTML = `
+        <div class="card-tag" data-cat="${card.category}" style="margin-bottom:14px">${catIcon(card.category)} ${card.category}</div>
+        <div class="article-title">${card.title_en}</div>
+        <div class="article-title-zh">${card.title_zh}</div>
+        <div class="article-body">${art.body_en.replace(/\n/g, '<br><br>')}</div>
+        <div class="article-body-zh">${art.body_zh.replace(/\n/g, '<br><br>')}</div>`;
+    } catch (e) {
+      content.innerHTML = '<p style="color:#999;text-align:center;padding:40px">Failed to load. Try again.</p>';
+    }
+  }
+  function closeArticle() { document.getElementById('article-view').classList.remove('open'); }
+
+  // ─── Quiz ─────────────────────────────────────────────────────────────────
+  async function generateQuiz() {
+    const btn = document.getElementById('quiz-gen-btn');
+    btn.disabled = true; btn.innerHTML = '<div class="spinner"></div> Generating...';
+    showLoading('quiz-container', 'Crafting your questions...');
+    try {
+      const text = await callAI(
+        `Generate 2 interesting multiple-choice quiz questions covering science, art history, philosophy, and world culture.
+Return ONLY raw JSON array, no markdown:
+[{ "question_en": "...", "question_zh": "...", "options": ["A. ...", "B. ...", "C. ...", "D. ..."], "correct_index": 0, "explain_en": "1-2 sentence explanation", "explain_zh": "1-2句中文解釋" }]`);
+      renderQuiz(JSON.parse(text));
+    } catch (e) {
+      document.getElementById('quiz-container').innerHTML =
+        '<p style="color:#999;font-size:13px;text-align:center;padding:20px">Something went wrong. Try again!</p>';
+    }
+    btn.disabled = false; btn.innerHTML = '🍡 New Quiz';
+  }
+
+  function renderQuiz(qs) {
+    const c = document.getElementById('quiz-container');
+    c.innerHTML = '';
+    qs.forEach((q, qi) => {
+      const div = document.createElement('div');
+      div.className = 'quiz-card';
+      const opts = q.options.map((opt, i) =>
+        `<button class="quiz-opt" onclick="answerQuiz(this,${qi},${i},${q.correct_index},'${esc(q.explain_en)}','${esc(q.explain_zh)}')">${opt}</button>`
+      ).join('');
+      div.innerHTML = `<div class="quiz-q">${q.question_en}</div>
+        <div class="quiz-q-zh">${q.question_zh}</div>
+        <div class="quiz-options" id="opts-${qi}">${opts}</div>
+        <div class="quiz-explain" id="exp-${qi}"></div>`;
+      c.appendChild(div);
+    });
+  }
+
+  function answerQuiz(btn, qi, chosen, correct, exEn, exZh) {
+    document.querySelectorAll(`#opts-${qi} .quiz-opt`).forEach((b, i) => {
+      b.disabled = true;
+      if (i === correct) b.classList.add('correct');
+      else if (i === chosen) b.classList.add('wrong');
+    });
+    const exp = document.getElementById(`exp-${qi}`);
+    exp.innerHTML = `${exEn}<div class="quiz-explain-zh">${exZh}</div>`;
+    exp.classList.add('show');
+  }
+
+  // ─── Explore / Timeline ───────────────────────────────────────────────────
+  async function exploreBy(topic, icon) {
+    const result = document.getElementById('explore-result');
+    result.classList.add('show');
+    result.innerHTML = '<div class="loading" style="padding:30px 0"><div class="big-spin"></div>Building timeline...</div>';
+    try {
+      const text = await callAI(
+        `Generate a fascinating historical/cultural timeline for: "${topic}". Give 5 key events or milestones.
+Return ONLY raw JSON array, no markdown:
+[{ "year": "year or era", "event_en": "short event title", "event_zh": "事件中文標題", "detail_en": "1 engaging sentence", "detail_zh": "1句中文說明" }]`);
+      const items = JSON.parse(text);
+      let html = `<p class="section-title" style="margin-bottom:16px">${icon} ${topic} · Timeline</p>`;
+      items.forEach((item, i) => {
+        html += `<div style="display:flex;gap:12px;margin-bottom:14px">
+          <div style="display:flex;flex-direction:column;align-items:center;padding-top:3px">
+            <div style="width:10px;height:10px;border-radius:50%;background:var(--accent);flex-shrink:0;margin-top:2px"></div>
+            ${i < items.length - 1 ? '<div style="width:1px;flex:1;min-height:40px;background:var(--border);margin:4px 0"></div>' : ''}
+          </div>
+          <div style="padding-bottom:12px">
+            <div style="font-size:11px;font-weight:500;color:var(--accent);margin-bottom:3px">${item.year}</div>
+            <div style="font-size:14px;font-weight:500;color:var(--ink);margin-bottom:2px">${item.event_en}</div>
+            <div style="font-size:12px;color:var(--ink3);margin-bottom:4px">${item.event_zh}</div>
+            <div style="font-size:13px;color:var(--ink2);line-height:1.5">${item.detail_en}</div>
+            <div style="font-size:12px;color:var(--ink3)">${item.detail_zh}</div>
+          </div>
+        </div>`;
+      });
+      result.innerHTML = html;
+    } catch (e) {
+      result.innerHTML = '<p style="color:#999;font-size:13px;text-align:center;padding:20px">Failed to load. Try again.</p>';
+    }
+  }
+</script>
+</body>
+</html>
