@@ -115,6 +115,7 @@ scripts/
 tests/             42 tests, including a no-lookahead property test and
                    feed-reconciliation checks against a warmed cache
 docs/METHOD.md     the method, and what would break it
+docs/RESULTS.md    validation output and how to read it
 ```
 
 ## Tests
