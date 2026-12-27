@@ -274,3 +274,37 @@ def test_suspended_name_is_marked_not_dropped():
 
     assert res.iloc[-1]["n_positions"] == 2, "suspended name was dropped"
     assert np.isfinite(res["gross_return"]).all()
+
+
+def test_weight_cap_never_exceeded_when_feasible():
+    """With a feasible cap, no position may exceed it after renormalization."""
+    cfg = PortfolioConfig(n_positions=20, max_weight=0.10, max_sector_weight=1.0)
+    rng = np.random.default_rng(3)
+    df = pd.DataFrame({
+        "code": [f"{i:04d}" for i in range(1000, 1030)],
+        "score": rng.normal(size=30),
+        "vol_60d": rng.uniform(0.005, 0.5, size=30),
+        "industry": ["24"] * 30,
+    })
+    out = select(df, cfg)
+    assert len(out) == 20
+    assert out["weight"].sum() == pytest.approx(1.0)
+    assert out["weight"].max() <= 0.10 + 1e-9
+
+
+def test_infeasible_cap_falls_back_to_equal_weight():
+    """A cap below 1/n cannot be met; the book must stay fully invested.
+
+    Capping to it and renormalizing would push weights back above the stated
+    cap, so the tightest feasible cap (1/n) is used instead.
+    """
+    cfg = PortfolioConfig(n_positions=3, max_weight=0.10, max_sector_weight=1.0)
+    df = pd.DataFrame({
+        "code": list("abc"),
+        "score": [3.0, 2.0, 1.0],
+        "vol_60d": [0.01, 0.20, 0.30],
+        "industry": ["24", "25", "26"],
+    })
+    out = select(df, cfg)
+    assert out["weight"].sum() == pytest.approx(1.0)
+    assert out["weight"].max() == pytest.approx(1.0 / 3)

@@ -62,14 +62,22 @@ def _weights(df: pd.DataFrame, cfg: PortfolioConfig) -> pd.Series:
 
     w = raw / raw.sum()
 
+    # A cap below 1/n cannot be met by any fully invested book: n names each
+    # held at under 1/n do not sum to one. Capping to it anyway would leave the
+    # weights short, and the final renormalization would then push them back
+    # above the cap -- quietly violating the constraint it was asked to
+    # enforce. Hold the cap at the tightest feasible level instead, which for
+    # n names is 1/n and yields equal weights.
+    cap = max(cfg.max_weight, 1.0 / n)
+
     # Apply the single-name cap iteratively: capping one name pushes weight to
     # the others, which can in turn breach the cap.
     for _ in range(50):
-        over = w > cfg.max_weight
+        over = w > cap + 1e-12
         if not over.any():
             break
-        excess = (w[over] - cfg.max_weight).sum()
-        w[over] = cfg.max_weight
+        excess = (w[over] - cap).sum()
+        w[over] = cap
         under = ~over
         if not under.any() or w[under].sum() == 0:
             break
