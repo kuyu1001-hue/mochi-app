@@ -168,9 +168,11 @@ Modelled per side, on turnover:
 | Securities transaction tax | 0.300% | **Sell side only** — the dominant cost |
 | Slippage | 0.100% | Assumption, per side |
 
-A full rotation therefore costs roughly 0.74% round trip. At monthly rebalancing
-this is a material drag — roughly 6-9% a year at full turnover — and it is the
-single strongest argument against running this signal weekly.
+A full rotation therefore costs about 0.79% round trip (0.24% to buy, 0.54% to
+sell). At monthly rebalancing that is a material drag — about 9.4% a year at
+full turnover, and the backtest reports realized turnover per period so the
+actual drag is visible rather than assumed. It is the single strongest argument
+against running this signal weekly.
 
 ## How to judge whether it works
 
