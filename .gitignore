@@ -1,0 +1,10 @@
+# Cached exchange responses and derived panels: large, regenerable, and
+# re-fetching them is the slow part, so keep them local.
+data/
+logs/
+*.parquet
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+picks.csv
