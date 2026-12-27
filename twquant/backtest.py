@@ -28,6 +28,23 @@ log = logging.getLogger(__name__)
 TRADING_DAYS_PER_YEAR = 252
 
 
+def rank_corr(a: pd.Series, b: pd.Series) -> float:
+    """Spearman rank correlation, without the scipy dependency.
+
+    Spearman is Pearson applied to ranks, and pandas only reaches for scipy to
+    do the ranking. Computing it directly keeps the package to pandas and numpy
+    and handles ties the same way (average ranks).
+    """
+    pair = pd.concat([a.rename("a"), b.rename("b")], axis=1).dropna()
+    if len(pair) < 3:
+        return float("nan")
+    ra = pair["a"].rank(method="average")
+    rb = pair["b"].rank(method="average")
+    if ra.std(ddof=0) == 0 or rb.std(ddof=0) == 0:
+        return float("nan")
+    return float(ra.corr(rb))
+
+
 def formation_dates(dates: pd.DatetimeIndex, months: int = 1) -> list[pd.Timestamp]:
     """Last available session of every ``months``-th calendar month."""
     s = pd.Series(dates, index=dates).sort_index()
@@ -297,7 +314,7 @@ def factor_ic(
                 [vals.rename("f"), snap["fwd_return"]], axis=1
             ).dropna()
             row[f] = (
-                pair["f"].corr(pair["fwd_return"], method="spearman")
+                rank_corr(pair["f"], pair["fwd_return"])
                 if len(pair) > 20
                 else np.nan
             )

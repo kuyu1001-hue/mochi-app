@@ -35,6 +35,11 @@ def main() -> int:
     ap.add_argument("--markets", default="TW,TWO")
     ap.add_argument("--step-days", type=int, default=5)
     ap.add_argument("--picks-out", default=None)
+    ap.add_argument(
+        "--offline",
+        action="store_true",
+        help="use only cached responses; never issue a request",
+    )
     args = ap.parse_args()
 
     logging.basicConfig(level=logging.ERROR, format="%(message)s")
@@ -46,6 +51,7 @@ def main() -> int:
         dt.date.fromisoformat(args.end),
         markets=markets,
         save=True,
+        offline=args.offline,
     )
 
     section("PANEL")
@@ -69,7 +75,9 @@ def main() -> int:
     if ic.empty:
         print("not enough history")
     else:
-        print(ic[["formation_date", "n"] + cols].round(3).to_string(index=False))
+        shown = ic[["formation_date", "n"] + cols].copy()
+        shown["formation_date"] = shown["formation_date"].dt.date
+        print(shown.round(3).to_string(index=False))
         print()
         for c in cols:
             s = ic[c].dropna()

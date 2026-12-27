@@ -59,9 +59,11 @@ class Fetcher:
         cache_dir: Path | str = DEFAULT_CACHE,
         min_interval: float = MIN_INTERVAL,
         session: requests.Session | None = None,
+        offline: bool = False,
     ) -> None:
         self.namespace = namespace
         self.cache_dir = Path(cache_dir) / namespace
+        self.offline = offline
         self.limiter = RateLimiter(min_interval)
         self.session = session or requests.Session()
         self.session.headers.update({"User-Agent": USER_AGENT, "Accept": "application/json"})
@@ -90,6 +92,11 @@ class Fetcher:
                 return json.loads(path.read_text(encoding="utf-8"))
             except json.JSONDecodeError:
                 log.warning("corrupt cache entry %s, refetching", path)
+
+        if self.offline:
+            # Cache miss in offline mode is "no data", not an error: it lets a
+            # partially warmed cache be analyzed without touching the network.
+            return None
 
         payload = None
         for attempt in range(max_retries):

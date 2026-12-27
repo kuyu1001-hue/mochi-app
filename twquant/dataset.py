@@ -28,12 +28,12 @@ PANEL_COLUMNS = [
 FEEDS = ("prices", "institutional", "foreign_holding", "margin")
 
 
-def _sources(markets: tuple[str, ...]) -> dict:
+def _sources(markets: tuple[str, ...], offline: bool = False) -> dict:
     out = {}
     if "TW" in markets:
-        out["TW"] = TwseSource(Fetcher("twse"))
+        out["TW"] = TwseSource(Fetcher("twse", offline=offline))
     if "TWO" in markets:
-        out["TWO"] = TpexSource(Fetcher("tpex"))
+        out["TWO"] = TpexSource(Fetcher("tpex", offline=offline))
     return out
 
 
@@ -42,13 +42,14 @@ def fetch_range(
     end: dt.date,
     markets: tuple[str, ...] = ("TW", "TWO"),
     feeds: tuple[str, ...] = FEEDS,
+    offline: bool = False,
 ) -> dict[str, pd.DataFrame]:
     """Fetch every feed for every candidate session in [start, end].
 
     Responses are cached on disk, so re-running this is cheap and incremental.
     Non-trading days come back empty and are simply skipped.
     """
-    srcs = _sources(markets)
+    srcs = _sources(markets, offline=offline)
     days = weekdays(start, end)
     collected: dict[str, list[pd.DataFrame]] = {f: [] for f in feeds}
 
@@ -73,10 +74,12 @@ def fetch_range(
     return out
 
 
-def industry_map(markets: tuple[str, ...] = ("TW", "TWO")) -> pd.DataFrame:
+def industry_map(
+    markets: tuple[str, ...] = ("TW", "TWO"), offline: bool = False
+) -> pd.DataFrame:
     """Static code -> industry lookup, for the sector cap."""
     frames = []
-    for market, src in _sources(markets).items():
+    for market, src in _sources(markets, offline=offline).items():
         try:
             frames.append(src.industries())
         except Exception:
@@ -92,9 +95,15 @@ def build_panel(
     end: dt.date,
     markets: tuple[str, ...] = ("TW", "TWO"),
     save: bool = True,
+    offline: bool = False,
 ) -> pd.DataFrame:
-    """Fetch, merge and return the daily panel."""
-    feeds = fetch_range(start, end, markets)
+    """Fetch, merge and return the daily panel.
+
+    With ``offline`` set, only cached responses are used and a cache miss is
+    treated as "no data for that date", so a partially warmed cache can be
+    analyzed without issuing any request.
+    """
+    feeds = fetch_range(start, end, markets, offline=offline)
 
     prices = feeds.get("prices", pd.DataFrame())
     if prices.empty:
@@ -118,7 +127,7 @@ def build_panel(
             continue
         panel = panel.merge(df[keys + cols], on=keys, how="left")
 
-    ind = industry_map(markets)
+    ind = industry_map(markets, offline=offline)
     panel = panel.merge(ind, on="code", how="left")
 
     # Institutional net flow is genuinely zero on a day a name saw no
@@ -154,14 +163,25 @@ def build_panel(
 
     if save:
         PANEL_DIR.mkdir(parents=True, exist_ok=True)
-        path = PANEL_DIR / f"panel_{start:%Y%m%d}_{end:%Y%m%d}.parquet"
-        panel.to_parquet(path, index=False)
+        stem = f"panel_{start:%Y%m%d}_{end:%Y%m%d}"
+        try:
+            path = PANEL_DIR / f"{stem}.parquet"
+            panel.to_parquet(path, index=False)
+        except ImportError:
+            # pyarrow is an optional dependency; fall back rather than discard
+            # a panel that may have taken hours to fetch.
+            path = PANEL_DIR / f"{stem}.csv"
+            panel.to_csv(path, index=False)
+            log.warning("no parquet engine installed, wrote CSV instead")
         log.info("wrote %s (%d rows)", path, len(panel))
 
     return panel
 
 
 def load_panel(path: str | Path) -> pd.DataFrame:
-    panel = pd.read_parquet(path)
+    path = Path(path)
+    panel = (
+        pd.read_csv(path) if path.suffix == ".csv" else pd.read_parquet(path)
+    )
     panel["date"] = pd.to_datetime(panel["date"])
     return panel.sort_values(["code", "date"]).reset_index(drop=True)
