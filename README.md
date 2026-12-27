@@ -112,7 +112,8 @@ twquant/
   cli.py           fetch / panel / backtest / ic / picks
 scripts/
   fetch_market.py  warm the cache for one market
-tests/             39 tests, including a no-lookahead property test
+tests/             42 tests, including a no-lookahead property test and
+                   feed-reconciliation checks against a warmed cache
 docs/METHOD.md     the method, and what would break it
 ```
 
