@@ -221,3 +221,29 @@ def test_net_return_is_gross_minus_cost():
 
 def test_summarize_empty_is_empty():
     assert bt.summarize(pd.DataFrame()) == {}
+
+
+def test_suspended_name_is_marked_not_dropped():
+    """A name that goes silent right after entry must stay in the book.
+
+    Dropping it renormalizes the surviving weights and quietly erases whatever
+    the position did -- which flatters results exactly in the cases that hurt.
+    The name is marked at its last observed close instead, so the position is
+    still counted. This only bites when the name is silent for the entire
+    holding window: with any print inside the window there is something to
+    carry forward either way, so the test silences it from the entry session on.
+    """
+    panel = _price_panel(codes=("1111", "2222"))
+    ucfg = UniverseConfig(min_adv_twd=0.0, min_price=0.0, min_history_days=20,
+                          max_run_up_20d=10.0)
+    pcfg = PortfolioConfig(n_positions=2, max_sector_weight=1.0, max_weight=1.0)
+
+    base = bt.run(panel, ucfg=ucfg, pcfg=pcfg)["returns"]
+    assert len(base) and (base["n_positions"] == 2).all()
+
+    entry = base.iloc[-1]["entry_date"]
+    trimmed = panel[~((panel["code"] == "1111") & (panel["date"] > entry))]
+    res = bt.run(trimmed, ucfg=ucfg, pcfg=pcfg)["returns"]
+
+    assert res.iloc[-1]["n_positions"] == 2, "suspended name was dropped"
+    assert np.isfinite(res["gross_return"]).all()

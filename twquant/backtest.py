@@ -114,16 +114,12 @@ def run(
         entry_px = px.reindex(index=[entry], columns=codes).iloc[0]
         exit_px = px.reindex(index=[exit_date], columns=codes).iloc[0]
 
-        # A name that stops printing mid-period (suspension, delisting) is
-        # marked at its last observed close rather than dropped, which would
-        # quietly remove the loss.
-        last_px = (
-            px.loc[(px.index > entry) & (px.index <= exit_date), codes]
-            .ffill()
-            .iloc[-1]
-            if len(px.loc[(px.index > entry) & (px.index <= exit_date)])
-            else entry_px
-        )
+        # Mark a name that stopped printing mid-period (suspension, delisting)
+        # at its last observed close rather than dropping it, which would
+        # quietly remove the loss. The window includes the entry session so a
+        # name suspended immediately after entry still has a price to carry.
+        window = px.loc[(px.index >= entry) & (px.index <= exit_date), codes]
+        last_px = window.ffill().iloc[-1] if len(window) else entry_px
         exit_px = exit_px.fillna(last_px)
 
         gross = (exit_px / entry_px - 1.0)
@@ -233,6 +229,8 @@ def factor_ic(
     ucfg: UniverseConfig = UNIVERSE,
     prepared: bool = False,
     horizon_months: int = 1,
+    step_days: int | None = None,
+    horizon_days: int = 21,
 ) -> pd.DataFrame:
     """Rank information coefficient of each factor against forward return.
 
@@ -240,11 +238,94 @@ def factor_ic(
     independently of portfolio construction. Spearman correlation is used
     because the factors are heavily tailed and the ranking, not the level, is
     what the method consumes.
+
+    By default formations are month-ends, matching how the method is actually
+    run, which on a short panel yields only a handful of observations. Passing
+    ``step_days`` instead forms every N sessions over a ``horizon_days``
+    horizon, which gives many more readings at the cost of overlapping
+    windows. Overlapping samples are serially correlated, so their
+    t-statistics are optimistic -- use them to see whether the signal has the
+    right sign and rough size, and the non-overlapping monthly count to judge
+    significance.
     """
     df = panel if prepared else prepare(panel, fcfg)
     all_dates = pd.DatetimeIndex(sorted(df["date"].unique()))
-    forms = formation_dates(all_dates, horizon_months)
-    px = df.pivot_table(index="date", columns="code", values="close", aggfunc="last").sort_index()
+    px = df.pivot_table(
+        index="date", columns="code", values="close", aggfunc="last"
+    ).sort_index()
+
+    # Build (formation, entry, exit) triples under either scheme. Entry is
+    # always the session after formation, because flow is published post-close.
+    windows: list[tuple[pd.Timestamp, pd.Timestamp, pd.Timestamp]] = []
+    if step_days:
+        positions = range(0, len(all_dates) - horizon_days - 1, step_days)
+        for i in positions:
+            form = all_dates[i]
+            entry = all_dates[i + 1]
+            exit_idx = i + 1 + horizon_days
+            if exit_idx >= len(all_dates):
+                break
+            windows.append((form, entry, all_dates[exit_idx]))
+    else:
+        forms = formation_dates(all_dates, horizon_months)
+        for i, form in enumerate(forms[:-1]):
+            later = all_dates[all_dates > form]
+            nxt = all_dates[all_dates > forms[i + 1]]
+            if len(later) == 0 or len(nxt) == 0:
+                continue
+            windows.append((form, later[0], nxt[0]))
+
+    rows = []
+    for form, entry, exit_date in windows:
+        snap = eligible(df[df["date"] == form].copy(), ucfg)
+        if len(snap) < 30:
+            continue
+
+        codes = snap["code"].tolist()
+        entry_px = px.reindex(index=[entry], columns=codes).iloc[0]
+        exit_px = px.reindex(index=[exit_date], columns=codes).iloc[0]
+        snap = snap.set_index("code")
+        snap["fwd_return"] = exit_px / entry_px - 1.0
+
+        row = {"formation_date": form, "n": len(snap)}
+        scored = score_snapshot(snap.reset_index(), fcfg).set_index("code")
+        for f in list(FACTOR_NAMES) + ["score"]:
+            vals = scored[f] if f in scored.columns else None
+            if vals is None:
+                continue
+            pair = pd.concat(
+                [vals.rename("f"), snap["fwd_return"]], axis=1
+            ).dropna()
+            row[f] = (
+                pair["f"].corr(pair["fwd_return"], method="spearman")
+                if len(pair) > 20
+                else np.nan
+            )
+        rows.append(row)
+
+    return pd.DataFrame(rows)
+
+
+def decile_spread(
+    panel: pd.DataFrame,
+    fcfg: FactorConfig = FACTORS,
+    ucfg: UniverseConfig = UNIVERSE,
+    prepared: bool = False,
+    n_buckets: int = 5,
+) -> pd.DataFrame:
+    """Mean forward return by composite-score bucket.
+
+    The IC says whether the ranking is monotonic on average; this says where in
+    the ranking the return actually sits. A signal worth trading should put its
+    payoff in the top bucket rather than only in avoiding the bottom one, since
+    the method is long-only and cannot harvest the short leg.
+    """
+    df = panel if prepared else prepare(panel, fcfg)
+    all_dates = pd.DatetimeIndex(sorted(df["date"].unique()))
+    forms = formation_dates(all_dates, 1)
+    px = df.pivot_table(
+        index="date", columns="code", values="close", aggfunc="last"
+    ).sort_index()
 
     rows = []
     for i, form in enumerate(forms[:-1]):
@@ -255,26 +336,27 @@ def factor_ic(
         entry, exit_date = later[0], nxt[0]
 
         snap = eligible(df[df["date"] == form].copy(), ucfg)
-        if len(snap) < 30:
+        if len(snap) < n_buckets * 6:
+            continue
+        scored = score_snapshot(snap, fcfg).dropna(subset=["score"])
+        if len(scored) < n_buckets * 6:
             continue
 
-        codes = snap["code"].tolist()
-        fwd = px.reindex(index=[exit_date], columns=codes).iloc[0] / px.reindex(
-            index=[entry], columns=codes
-        ).iloc[0] - 1.0
-        snap = snap.set_index("code")
-        snap["fwd_return"] = fwd
+        codes = scored["code"].tolist()
+        fwd = (
+            px.reindex(index=[exit_date], columns=codes).iloc[0]
+            / px.reindex(index=[entry], columns=codes).iloc[0]
+            - 1.0
+        )
+        scored = scored.set_index("code")
+        scored["fwd_return"] = fwd
+        scored["bucket"] = pd.qcut(
+            scored["score"].rank(method="first"), n_buckets, labels=False
+        )
+        g = scored.groupby("bucket")["fwd_return"].mean()
+        rows.append({"formation_date": form, **{f"q{int(b) + 1}": v for b, v in g.items()}})
 
-        row = {"formation_date": form, "n": len(snap)}
-        for f in list(FACTOR_NAMES) + ["score"]:
-            if f == "score":
-                vals = score_snapshot(snap.reset_index(), fcfg).set_index("code")["score"]
-            elif f in snap.columns:
-                vals = snap[f]
-            else:
-                continue
-            pair = pd.concat([vals.rename("f"), snap["fwd_return"]], axis=1).dropna()
-            row[f] = pair["f"].corr(pair["fwd_return"], method="spearman") if len(pair) > 20 else np.nan
-        rows.append(row)
-
-    return pd.DataFrame(rows)
+    out = pd.DataFrame(rows)
+    if not out.empty and f"q{n_buckets}" in out and "q1" in out:
+        out["top_minus_bottom"] = out[f"q{n_buckets}"] - out["q1"]
+    return out

@@ -75,7 +75,7 @@ def cmd_backtest(args) -> int:
 
 def cmd_ic(args) -> int:
     panel = load_panel(_resolve_panel(args.panel))
-    ic = bt.factor_ic(panel)
+    ic = bt.factor_ic(panel, step_days=args.step_days)
     if ic.empty:
         print("not enough history for an IC estimate")
         return 1
@@ -83,6 +83,9 @@ def cmd_ic(args) -> int:
     cols = [c for c in list(FACTOR_NAMES) + ["score"] if c in ic.columns]
     print("\n--- rank IC by formation date ---")
     print(ic[["formation_date", "n"] + cols].round(3).to_string(index=False))
+
+    if args.step_days:
+        print("  (overlapping windows: t-statistics below are optimistic)")
 
     print("\n--- mean rank IC ---")
     for c in cols:
@@ -93,6 +96,16 @@ def cmd_ic(args) -> int:
         # usual bar for treating a signal as real rather than noise.
         t = s.mean() / (s.std(ddof=1) / len(s) ** 0.5) if len(s) > 1 and s.std(ddof=1) > 0 else float("nan")
         print(f"  {c:<22} mean={s.mean():+.4f}  hit={(s > 0).mean():.2%}  t={t:+.2f}  n={len(s)}")
+
+    if args.deciles:
+        buckets = bt.decile_spread(panel)
+        if buckets.empty:
+            print("\nnot enough cross-sectional width for bucket returns")
+        else:
+            print("\n--- mean forward return by score bucket (q5 = best) ---")
+            means = buckets.drop(columns=["formation_date"]).mean() * 100
+            for k, v in means.items():
+                print(f"  {k:<18} {v:+.2f}%")
     return 0
 
 
@@ -173,6 +186,19 @@ def main(argv: list[str] | None = None) -> int:
             p.add_argument("--out")
             if name == "picks":
                 p.add_argument("--as-of", default=None)
+            if name == "ic":
+                p.add_argument(
+                    "--step-days",
+                    type=int,
+                    default=None,
+                    help="form every N sessions instead of at month-ends; "
+                    "more observations, but overlapping windows",
+                )
+                p.add_argument(
+                    "--deciles",
+                    action="store_true",
+                    help="also report mean forward return by score bucket",
+                )
 
     args = ap.parse_args(argv)
     logging.basicConfig(

@@ -130,6 +130,21 @@ def build_panel(
         panel[c] = pd.to_numeric(panel[c], errors="coerce")
 
     panel["date"] = pd.to_datetime(panel["date"])
+
+    # A company that moves from the OTC board to the listed board (轉上市)
+    # reports under both markets around the transfer, which can yield two rows
+    # for one session. Keep the listed-market row so the series stays single
+    # valued; the rolling factors assume one observation per code per date.
+    before = len(panel)
+    panel["_mkt_rank"] = (panel["market"] == "TW").astype(int)
+    panel = (
+        panel.sort_values(["code", "date", "_mkt_rank"])
+        .drop_duplicates(["code", "date"], keep="last")
+        .drop(columns=["_mkt_rank"])
+    )
+    if len(panel) != before:
+        log.info("dropped %d duplicate code-date rows", before - len(panel))
+
     panel = panel.sort_values(["code", "date"]).reset_index(drop=True)
 
     for c in PANEL_COLUMNS:
