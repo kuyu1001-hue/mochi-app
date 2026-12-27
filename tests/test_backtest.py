@@ -56,6 +56,33 @@ def test_eligible_drops_illiquid_and_cheap():
     assert set(out["code"]) == {"2330"}
 
 
+def test_eligible_rejects_unmeasurable_names():
+    """A missing screen value must fail the screen, not pass it.
+
+    A comparison against NaN is False, so before this was explicit a name with
+    no liquidity reading sailed through the liquidity floor.
+    """
+    snap = _snapshot(adv_twd=[5e9, np.nan, 2e8, 9e9])
+    out = eligible(snap)
+    assert "2317" not in set(out["code"])
+
+    snap = _snapshot(close=[1000.0, np.nan, 40.0, 15.0])
+    assert "2317" not in set(eligible(snap)["code"])
+
+
+def test_eligible_tolerates_missing_margin_data():
+    """Margin is a secondary screen; absent data must not empty the universe.
+
+    The listed-market margin feed is fetched separately from prices and flow,
+    so a panel can legitimately carry prices and institutional flow with no
+    margin reading at all. That must degrade to "no margin screen", not to
+    "no eligible names".
+    """
+    snap = _snapshot(margin_chg_20d=[np.nan] * 4)
+    out = eligible(snap)
+    assert set(out["code"]) == {"2330", "2317", "1101"}
+
+
 def test_eligible_drops_parabolic():
     snap = _snapshot(run_up_20d=[0.05, 0.90, 0.01, 0.0])
     out = eligible(snap)

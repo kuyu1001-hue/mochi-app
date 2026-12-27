@@ -54,15 +54,25 @@ def eligible(
     reasons = pd.Series("", index=df.index)
 
     def mark(mask: pd.Series, label: str) -> None:
-        hit = mask.fillna(True) & (reasons == "")
+        """Record ``label`` for rows matching ``mask`` that are not yet cut."""
+        hit = mask.fillna(False).astype(bool) & (reasons == "")
         reasons[hit] = label
+
+    def mark_numeric(column: str, bad: pd.Series, label: str) -> None:
+        """Cut on a numeric screen, treating a missing value as a failure.
+
+        A comparison against NaN evaluates to False, so a missing reading would
+        otherwise pass the screen silently. A name we cannot measure is not a
+        name we can size, so it is excluded rather than waved through.
+        """
+        mark(df[column].isna() | bad, label)
 
     if cfg.require_four_digit_code:
         mark(~df["code"].map(is_common_stock), "not_common_stock")
-    mark(df["close"] < cfg.min_price, "price_below_floor")
-    mark(df["adv_twd"] < cfg.min_adv_twd, "illiquid")
-    mark(df["n_obs"] < cfg.min_history_days, "insufficient_history")
-    mark(df["run_up_20d"] > cfg.max_run_up_20d, "parabolic_run_up")
+    mark_numeric("close", df["close"] < cfg.min_price, "price_below_floor")
+    mark_numeric("adv_twd", df["adv_twd"] < cfg.min_adv_twd, "illiquid")
+    mark_numeric("n_obs", df["n_obs"] < cfg.min_history_days, "insufficient_history")
+    mark_numeric("run_up_20d", df["run_up_20d"] > cfg.max_run_up_20d, "parabolic_run_up")
 
     # Margin crowding is ranked within the surviving names, so the cut adapts
     # to the market's overall leverage rather than to a fixed threshold.

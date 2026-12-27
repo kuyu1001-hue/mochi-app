@@ -44,7 +44,6 @@ def compute_factors(
 ) -> pd.DataFrame:
     """Add raw (not yet standardized) factor columns to the daily panel."""
     df = panel.sort_values(["code", "date"]).copy()
-    g = df.groupby("code", sort=False)
 
     w, sw, lw = cfg.window, cfg.short_window, cfg.long_window
     min_w = max(5, w // 2)
@@ -54,6 +53,10 @@ def compute_factors(
     # futures hedging, which carries no directional view; dealer flow enters
     # only through breadth below.
     df["smart_net"] = df["foreign_net"] + df["trust_net"]
+
+    # Group after every input column exists: a GroupBy is not required to pick
+    # up columns added to its frame afterwards.
+    g = df.groupby("code", sort=False)
 
     # --- 1. Intensity ------------------------------------------------------
     # Net shares accumulated over the window, as a fraction of the shares that
